@@ -52,8 +52,8 @@ h2{font-size:17px;margin:0 0 6px}
 
 <div class="card">
   <div class="row">
-    <div><label for="n">Dividendo</label><input id="n" type="text" inputmode="numeric" autocomplete="off" placeholder="es. 257"></div>
-    <div><label for="d">Divisore</label><input id="d" type="text" inputmode="numeric" autocomplete="off" placeholder="es. 8"></div>
+    <div><label for="n">Dividendo</label><input id="n" type="text" inputmode="decimal" autocomplete="off" placeholder="es. 19,8"></div>
+    <div><label for="d">Divisore</label><input id="d" type="text" inputmode="decimal" autocomplete="off" placeholder="es. 0,64"></div>
   </div>
   <div class="sep">Controllo compito (facoltativo): risposta scritta dal bambino</div>
   <div class="row">
@@ -61,7 +61,7 @@ h2{font-size:17px;margin:0 0 6px}
     <div><label for="cr">Resto</label><input id="cr" type="text" inputmode="numeric" autocomplete="off"></div>
   </div>
   <div class="sep">Decimali dopo la virgola</div>
-  <select id="dec"><option value="0">Nessuno (quoziente e resto)</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select>
+  <select id="dec"><option value="0">Nessuno (quoziente e resto)</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select>
   <div class="btns"><button id="go">Calcola / Controlla</button><button id="clr" class="sec">Pulisci</button></div>
 </div>
 
@@ -73,6 +73,11 @@ h2{font-size:17px;margin:0 0 6px}
   var $=function(i){return document.getElementById(i)};
   function num(s){s=(s||'').replace(/[\s.]/g,'');return /^\d+$/.test(s)?s:null}
 
+  function dp(s){
+    s=(s||'').trim().replace(',','.');
+    if(!/^\d+(\.\d+)?$/.test(s))return null;
+    var p=s.split('.');return {digits:p[0]+(p[1]||''),dec:(p[1]||'').length,txt:s.replace('.',',')};
+  }
   function nStr_(s){return s.replace(/^0+(?=\d)/,'')}
 
   function pad(t,end){return ' '.repeat(Math.max(0,end+1-t.length))+t}
@@ -126,16 +131,17 @@ h2{font-size:17px;margin:0 0 6px}
   }
 
   function run(){
-    var out=$('out'),nS=num($('n').value),dS=num($('d').value);
-    if(nS===null||dS===null){out.innerHTML='<div class="card err">Scrivi due numeri interi (dividendo e divisore).</div>';return}
+    var out=$('out'),A=dp($('n').value),B=dp($('d').value),nS=null,dS=null,m=0;
+    if(A&&B){m=Math.max(A.dec,B.dec);nS=A.digits+'0'.repeat(m-A.dec);dS=B.digits+'0'.repeat(m-B.dec)}
+    if(nS===null||dS===null){out.innerHTML='<div class="card err">Scrivi due numeri (puoi usare la virgola o il punto).</div>';return}
     if(nS.length>12||dS.length>6){out.innerHTML='<div class="card err">Numeri troppo grandi.</div>';return}
-    var d=+dS,nd=+$('dec').value;
+    var d=+dS,nd=+$('dec').value;if(d===0){out.innerHTML='<div class="card err">Non si può dividere per 0.</div>';return}
     if(d===0){out.innerHTML='<div class="card err">Non si può dividere per 0.</div>';return}
     var n=+nS,q=Math.floor(n/d),r=n%d;
     if(nS.length+nd>15){out.innerHTML='<div class="card err">Numeri troppo grandi.</div>';return}
     var h='';
-    var cqS=num($('cq').value),crS=num($('cr').value),hasC=($('cq').value.trim()!==''||$('cr').value.trim()!=='');
-    if(hasC&&nd>0){h+='<div class="verdict ko">Il controllo compito funziona solo senza decimali (quoziente e resto).</div>'}
+    if(m>0)nS=nS.replace(/^0+(?=\d)/,'');dS=dS.replace(/^0+(?=\d)/,'');var cqS=num($('cq').value),crS=num($('cr').value),hasC=($('cq').value.trim()!==''||$('cr').value.trim()!=='');
+    if(hasC&&(nd>0||m>0)){h+='<div class="verdict ko">Il controllo compito funziona solo con numeri interi e senza decimali nel risultato.</div>'}
     else if(hasC){
       if(cqS===null||crS===null){h+='<div class="verdict ko">Per il controllo scrivi sia quoziente sia resto (numeri interi).</div>'}
       else{
@@ -151,8 +157,9 @@ h2{font-size:17px;margin:0 0 6px}
       }
     }
     var s=steps(nStr_(nS),d,nd);
+    if(m>0)h+='<div class="card"><h2>Sposto la virgola</h2><p style="margin:0">Per dividere per un numero intero moltiplico dividendo e divisore per '+Math.pow(10,m)+' (sposto la virgola di '+m+(m===1?' posto':' posti')+'): <b>'+A.txt+' ÷ '+B.txt+'</b> diventa <b>'+Number(nS)+' ÷ '+d+'</b>. Il risultato non cambia.</p></div>';
     if(nd===0)h+='<div class="card"><div class="res">'+n+' ÷ '+d+' = <b>'+q+'</b> con resto <b>'+r+'</b></div>'+
-       '<div class="prova">Prova: '+q+' × '+d+' + '+r+' = '+(q*d+r)+'</div></div>';
+       '<div class="prova">Prova: '+q+' × '+d+' + '+r+' = '+(q*d+r)+(m>0?'<br>Nella divisione originale il resto è '+fmtQ(BigInt(r),m)+'':'')+'</div></div>';
     else h+='<div class="card"><div class="res">'+n+' ÷ '+d+' = <b>'+s.q+'</b></div><div class="prova">'+(s.r==='0'?'Divisione esatta (resto 0)':'Fermata a '+nd+' decimali, resto '+s.r)+'</div></div>';
     h+='<div class="card"><h2>In colonna</h2>'+colonna(nStr_(nS),d,s,nd)+'</div>';
     h+='<div class="card"><h2>Passaggi</h2>'+(s.list.length?'<ol><li>'+s.list.join('</li><li>')+'</li></ol>':'<p>Il dividendo è minore del divisore: quoziente 0, resto '+n+'.</p>')+'</div>';
