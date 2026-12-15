@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Divisioni con resto</title>
+<meta name="claude:search" content="Web app per calcolare divisioni con resto e controllare i compiti. Si inseriscono dividendo e divisore, si vede quoziente, resto, la prova e i passaggi in colonna; si può inserire la risposta data per vedere se è corretta. Stile semplice e pulito, adatto alla scuola primaria.">
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--tx:#1d2433;--mut:#64708a;--bd:#d9deea;--ok:#1e8e4e;--okbg:#e6f6ec;--ko:#c0392b;--kobg:#fdecea;--ac:#2f5bd6}
+@media(prefers-color-scheme:dark){:root{--bg:#141824;--card:#1e2435;--tx:#eef1f8;--mut:#9aa6c0;--bd:#33405d;--ok:#5ad08a;--okbg:#14301f;--ko:#ff8a7a;--kobg:#3a1c19;--ac:#7fa0ff}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:18px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:560px;margin:0 auto;padding:16px}
+h1{font-size:24px;margin:8px 0 14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:14px}
+.row{display:flex;gap:12px}
+.row>div{flex:1;min-width:0}
+label{display:block;font-size:14px;color:var(--mut);margin-bottom:4px}
+input{width:100%;font-size:26px;padding:10px;border:2px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);text-align:center}
+input:focus{outline:none;border-color:var(--ac)}
+.sep{font-size:14px;color:var(--mut);margin:14px 0 8px}
+.btns{display:flex;gap:10px;margin-top:14px}
+button{flex:1;font-size:19px;padding:12px;border-radius:10px;border:0;background:var(--ac);color:#fff;cursor:pointer;font-weight:600}
+button.sec{background:transparent;color:var(--tx);border:2px solid var(--bd);flex:0 0 auto;padding:12px 18px}
+.verdict{border-radius:12px;padding:12px 14px;font-weight:600;margin-bottom:14px}
+.verdict.ok{background:var(--okbg);color:var(--ok)}
+.verdict.ko{background:var(--kobg);color:var(--ko)}
+.verdict small{display:block;font-weight:400;color:var(--tx);margin-top:4px}
+.res{font-size:22px;text-align:center}
+.res b{font-size:28px}
+.prova{text-align:center;color:var(--mut);margin-top:6px}
+.col{display:flex;justify-content:center;font:26px/1.35 ui-monospace,Consolas,monospace;margin:6px 0;overflow-x:auto}
+.col pre{margin:0;font:inherit;padding-right:14px;border-right:2px solid var(--tx)}
+.col .R{padding-left:14px}
+.col .b{border-bottom:2px solid var(--tx);min-width:2ch;padding-bottom:0;line-height:1.35}
+.col .q{color:var(--ac);font-weight:700;padding-top:2px}
+ol{padding-left:22px;margin:6px 0}
+li{margin-bottom:6px}
+.err{color:var(--ko);font-weight:600}
+h2{font-size:17px;margin:0 0 6px}
+</style>
+</head>
+<body>
+<main>
+<h1>Divisioni con resto</h1>
+
+<div class="card">
+  <div class="row">
+    <div><label for="n">Dividendo</label><input id="n" type="text" inputmode="numeric" autocomplete="off" placeholder="es. 257"></div>
+    <div><label for="d">Divisore</label><input id="d" type="text" inputmode="numeric" autocomplete="off" placeholder="es. 8"></div>
+  </div>
+  <div class="sep">Controllo compito (facoltativo): risposta scritta dal bambino</div>
+  <div class="row">
+    <div><label for="cq">Quoziente</label><input id="cq" type="text" inputmode="numeric" autocomplete="off"></div>
+    <div><label for="cr">Resto</label><input id="cr" type="text" inputmode="numeric" autocomplete="off"></div>
+  </div>
+  <div class="btns"><button id="go">Calcola / Controlla</button><button id="clr" class="sec">Pulisci</button></div>
+</div>
+
+<div id="out"></div>
+</main>
+
+<script>
+(function(){
+  var $=function(i){return document.getElementById(i)};
+  function num(s){s=(s||'').replace(/[\s.]/g,'');return /^\d+$/.test(s)?s:null}
+
+  function nStr_(s){return s.replace(/^0+(?=\d)/,'')}
+
+  function pad(t,end){return ' '.repeat(Math.max(0,end+1-t.length))+t}
+  function colonna(nStr,d,s){
+    var lines=[nStr],k,st;
+    for(k=0;k<s.rows.length;k++){
+      st=s.rows[k];
+      if(k>0)lines.push(pad(String(st.cur),st.i));
+      if(st.qq>0){
+        lines.push(pad(String(st.prod),st.i));
+        lines.push(pad('─'.repeat(String(st.prod).length),st.i));
+      }
+    }
+    var last=s.rows.length?s.rows[s.rows.length-1]:null;
+    lines.push(last?pad(String(s.r),nStr.length-1):'');
+    if(!last)lines=[nStr,'','resto '+s.r];
+    return '<div class="col"><pre class="L">'+lines.join('\n')+'</pre>'+
+      '<div class="R"><div class="b">'+d+'</div><div class="q">'+s.q+'</div></div></div>'+
+      '<div class="prova" style="margin-top:8px">Quoziente <b>'+s.q+'</b> · Resto <b>'+s.r+'</b></div>';
+  }
+
+  function steps(nStr,d){
+    var rem=0,qd='',list=[],rows=[],started=false,i,cur,qq,prod,dig;
+    for(i=0;i<nStr.length;i++){
+      dig=+nStr[i];
+      cur=rem*10+dig;
+      qq=Math.floor(cur/d);prod=qq*d;
+      if(!started&&cur<d){rem=cur;continue}
+      started=true;
+      rows.push({cur:cur,qq:qq,prod:prod,i:i});
+      list.push((list.length===0?'Prendo ':'Abbasso '+dig+': ')+(list.length===0?nStr.slice(0,i+1):cur)+
+        ' → '+cur+' ÷ '+d+' = '+qq+' ('+qq+' × '+d+' = '+prod+'), resto '+(cur-prod));
+      qd+=qq;rem=cur-prod;
+    }
+    return {q:qd||'0',r:rem,list:list,rows:rows};
+  }
+
+  function run(){
+    var out=$('out'),nS=num($('n').value),dS=num($('d').value);
+    if(nS===null||dS===null){out.innerHTML='<div class="card err">Scrivi due numeri interi (dividendo e divisore).</div>';return}
+    if(nS.length>12||dS.length>6){out.innerHTML='<div class="card err">Numeri troppo grandi.</div>';return}
+    var d=+dS;
+    if(d===0){out.innerHTML='<div class="card err">Non si può dividere per 0.</div>';return}
+    var n=+nS,q=Math.floor(n/d),r=n%d;
+    var h='';
+    var cqS=num($('cq').value),crS=num($('cr').value),hasC=($('cq').value.trim()!==''||$('cr').value.trim()!=='');
+    if(hasC){
+      if(cqS===null||crS===null){h+='<div class="verdict ko">Per il controllo scrivi sia quoziente sia resto (numeri interi).</div>'}
+      else{
+        var cq=+cqS,cr=+crS,okq=cq===q,okr=cr===r;
+        if(okq&&okr){h+='<div class="verdict ok">✔ Giusto! '+cq+' con resto '+cr+'</div>'}
+        else{
+          var why=[];
+          if(!okq)why.push('quoziente: scritto '+cq+', corretto '+q);
+          if(!okr)why.push('resto: scritto '+cr+', corretto '+r);
+          if(cr>=d)why.push('il resto ('+cr+') deve essere minore del divisore ('+d+')');
+          h+='<div class="verdict ko">✘ Sbagliato<small>'+why.join('<br>')+'<br>Prova della risposta scritta: '+cq+' × '+d+' + '+cr+' = '+(cq*d+cr)+(cq*d+cr===n?' (torna, ma il resto è troppo grande)':' (non è '+n+')')+'</small></div>';
+        }
+      }
+    }
+    var s=steps(nS,d);
+    h+='<div class="card"><div class="res">'+n+' ÷ '+d+' = <b>'+q+'</b> con resto <b>'+r+'</b></div>'+
+       '<div class="prova">Prova: '+q+' × '+d+' + '+r+' = '+(q*d+r)+'</div></div>';
+    h+='<div class="card"><h2>In colonna</h2>'+colonna(nStr_(nS),d,s)+'</div>';
+    h+='<div class="card"><h2>Passaggi</h2>'+(s.list.length?'<ol><li>'+s.list.join('</li><li>')+'</li></ol>':'<p>Il dividendo è minore del divisore: quoziente 0, resto '+n+'.</p>')+'</div>';
+    out.innerHTML=h;
+  }
+  $('go').onclick=run;
+  $('clr').onclick=function(){['n','d','cq','cr'].forEach(function(i){$(i).value=''});$('out').innerHTML='';$('n').focus()};
+  ['n','d','cq','cr'].forEach(function(i){$(i).addEventListener('keydown',function(e){if(e.key==='Enter')run()})});
+})();
+</script>
+</body>
+</html>
