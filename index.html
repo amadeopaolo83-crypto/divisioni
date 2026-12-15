@@ -18,6 +18,7 @@ h1{font-size:24px;margin:8px 0 14px}
 .row>div{flex:1;min-width:0}
 label{display:block;font-size:14px;color:var(--mut);margin-bottom:4px}
 input{width:100%;font-size:26px;padding:10px;border:2px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);text-align:center}
+select{width:100%;font-size:20px;padding:10px;border:2px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx)}
 input:focus{outline:none;border-color:var(--ac)}
 .sep{font-size:14px;color:var(--mut);margin:14px 0 8px}
 .btns{display:flex;gap:10px;margin-top:14px}
@@ -55,6 +56,8 @@ h2{font-size:17px;margin:0 0 6px}
     <div><label for="cq">Quoziente</label><input id="cq" type="text" inputmode="numeric" autocomplete="off"></div>
     <div><label for="cr">Resto</label><input id="cr" type="text" inputmode="numeric" autocomplete="off"></div>
   </div>
+  <div class="sep">Decimali dopo la virgola</div>
+  <select id="dec"><option value="0">Nessuno (quoziente e resto)</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select>
   <div class="btns"><button id="go">Calcola / Controlla</button><button id="clr" class="sec">Pulisci</button></div>
 </div>
 
@@ -69,50 +72,67 @@ h2{font-size:17px;margin:0 0 6px}
   function nStr_(s){return s.replace(/^0+(?=\d)/,'')}
 
   function pad(t,end){return ' '.repeat(Math.max(0,end+1-t.length))+t}
-  function colonna(nStr,d,s){
-    var lines=[nStr],k,st;
+  function colonna(nStr,d,s,nd){
+    var disp=nStr+(nd?','+'0'.repeat(nd):''),L=nStr.length;
+    function col(i){return i+(nd&&i>=L?1:0)}
+    var lines=[disp],k,st;
     for(k=0;k<s.rows.length;k++){
       st=s.rows[k];
-      if(k>0)lines.push(pad(String(st.cur),st.i));
+      if(k>0)lines.push(pad(String(st.cur),col(st.i)));
       if(st.qq>0){
-        lines.push(pad(String(st.prod),st.i));
-        lines.push(pad('─'.repeat(String(st.prod).length),st.i));
+        lines.push(pad(String(st.prod),col(st.i)));
+        lines.push(pad('─'.repeat(String(st.prod).length),col(st.i)));
       }
     }
     var last=s.rows.length?s.rows[s.rows.length-1]:null;
-    lines.push(last?pad(String(s.r),nStr.length-1):'');
-    if(!last)lines=[nStr,'','resto '+s.r];
+    if(last)lines.push(pad(String(s.r),col(L+nd-1)));
+    else lines=[disp,'','resto '+s.r];
     return '<div class="col"><pre class="L">'+lines.join('\n')+'</pre>'+
       '<div class="R"><div class="b">'+d+'</div><div class="q">'+s.q+'</div></div></div>'+
       '<div class="prova" style="margin-top:8px">Quoziente <b>'+s.q+'</b> · Resto <b>'+s.r+'</b></div>';
   }
 
-  function steps(nStr,d){
-    var rem=0,qd='',list=[],rows=[],started=false,i,cur,qq,prod,dig;
-    for(i=0;i<nStr.length;i++){
-      dig=+nStr[i];
-      cur=rem*10+dig;
-      qq=Math.floor(cur/d);prod=qq*d;
-      if(!started&&cur<d){rem=cur;continue}
+  function fmtQ(Q,nd){
+    var t=Q.toString();
+    if(!nd)return t;
+    t=t.padStart(nd+1,'0');
+    return t.slice(0,t.length-nd)+','+t.slice(t.length-nd);
+  }
+
+  function steps(nStr,d,nd){
+    var digs=nStr+'0'.repeat(nd),L=nStr.length;
+    var D=BigInt(d),rem=0n,list=[],rows=[],started=false,i,cur,qq,prod,dig;
+    for(i=0;i<digs.length;i++){
+      dig=BigInt(digs[i]);
+      cur=rem*10n+dig;
+      qq=cur/D;prod=qq*D;
+      if(!started&&cur<D&&i<digs.length-1){rem=cur;continue}
       started=true;
       rows.push({cur:cur,qq:qq,prod:prod,i:i});
-      list.push((list.length===0?'Prendo ':'Abbasso '+dig+': ')+(list.length===0?nStr.slice(0,i+1):cur)+
-        ' → '+cur+' ÷ '+d+' = '+qq+' ('+qq+' × '+d+' = '+prod+'), resto '+(cur-prod));
-      qd+=qq;rem=cur-prod;
+      var intro;
+      if(list.length===0)intro='Prendo '+(i<L?nStr.slice(0,i+1):cur)+' → ';
+      else if(i===L)intro='Finite le cifre intere: scrivo la virgola nel quoziente e abbasso uno 0: ';
+      else if(i>L)intro='Abbasso uno 0: ';
+      else intro='Abbasso '+dig+': ';
+      list.push(intro+cur+' ÷ '+d+' = '+qq+' ('+qq+' × '+d+' = '+prod+'), resto '+(cur-prod));
+      rem=cur-prod;
     }
-    return {q:qd||'0',r:rem,list:list,rows:rows};
+    var N=BigInt(digs);
+    return {q:fmtQ(N/D,nd),r:(N%D).toString(),list:list,rows:rows};
   }
 
   function run(){
     var out=$('out'),nS=num($('n').value),dS=num($('d').value);
     if(nS===null||dS===null){out.innerHTML='<div class="card err">Scrivi due numeri interi (dividendo e divisore).</div>';return}
     if(nS.length>12||dS.length>6){out.innerHTML='<div class="card err">Numeri troppo grandi.</div>';return}
-    var d=+dS;
+    var d=+dS,nd=+$('dec').value;
     if(d===0){out.innerHTML='<div class="card err">Non si può dividere per 0.</div>';return}
     var n=+nS,q=Math.floor(n/d),r=n%d;
+    if(nS.length+nd>15){out.innerHTML='<div class="card err">Numeri troppo grandi.</div>';return}
     var h='';
     var cqS=num($('cq').value),crS=num($('cr').value),hasC=($('cq').value.trim()!==''||$('cr').value.trim()!=='');
-    if(hasC){
+    if(hasC&&nd>0){h+='<div class="verdict ko">Il controllo compito funziona solo senza decimali (quoziente e resto).</div>'}
+    else if(hasC){
       if(cqS===null||crS===null){h+='<div class="verdict ko">Per il controllo scrivi sia quoziente sia resto (numeri interi).</div>'}
       else{
         var cq=+cqS,cr=+crS,okq=cq===q,okr=cr===r;
@@ -126,14 +146,15 @@ h2{font-size:17px;margin:0 0 6px}
         }
       }
     }
-    var s=steps(nS,d);
-    h+='<div class="card"><div class="res">'+n+' ÷ '+d+' = <b>'+q+'</b> con resto <b>'+r+'</b></div>'+
+    var s=steps(nStr_(nS),d,nd);
+    if(nd===0)h+='<div class="card"><div class="res">'+n+' ÷ '+d+' = <b>'+q+'</b> con resto <b>'+r+'</b></div>'+
        '<div class="prova">Prova: '+q+' × '+d+' + '+r+' = '+(q*d+r)+'</div></div>';
-    h+='<div class="card"><h2>In colonna</h2>'+colonna(nStr_(nS),d,s)+'</div>';
+    else h+='<div class="card"><div class="res">'+n+' ÷ '+d+' = <b>'+s.q+'</b></div><div class="prova">'+(s.r==='0'?'Divisione esatta (resto 0)':'Fermata a '+nd+' decimali, resto '+s.r)+'</div></div>';
+    h+='<div class="card"><h2>In colonna</h2>'+colonna(nStr_(nS),d,s,nd)+'</div>';
     h+='<div class="card"><h2>Passaggi</h2>'+(s.list.length?'<ol><li>'+s.list.join('</li><li>')+'</li></ol>':'<p>Il dividendo è minore del divisore: quoziente 0, resto '+n+'.</p>')+'</div>';
     out.innerHTML=h;
   }
-  $('go').onclick=run;
+  $('go').onclick=run;$('dec').onchange=run;
   $('clr').onclick=function(){['n','d','cq','cr'].forEach(function(i){$(i).value=''});$('out').innerHTML='';$('n').focus()};
   ['n','d','cq','cr'].forEach(function(i){$(i).addEventListener('keydown',function(e){if(e.key==='Enter')run()})});
 })();
